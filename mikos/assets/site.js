@@ -6,4 +6,4 @@ function closeMenu(){header.classList.remove('menu-open');toggle.setAttribute('a
 toggle.addEventListener('click',()=>{const opened=header.classList.toggle('menu-open');toggle.setAttribute('aria-expanded',String(opened));toggle.setAttribute('aria-label',opened?toggle.dataset.closeLabel:toggle.dataset.openLabel)});
 nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&header.classList.contains('menu-open')){closeMenu();toggle.focus()}});
-window.matchMedia('(max-width:760px)').addEventListener('change',closeMenu);
+window.matchMedia('(max-width:920px)').addEventListener('change',closeMenu);

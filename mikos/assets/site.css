@@ -99,3 +99,13 @@
 @media(max-width:390px){.r3 .axes-grid a{overflow-wrap:normal}.r3 .axes-grid a strong{font-size:18px}.r3 .axes-grid li{min-width:0}}
 html:focus-within{scroll-behavior:auto}
 a:focus-visible,button:focus-visible{scroll-margin-block:12px}
+
+/* Library link: give the additional navigation item room at intermediate widths. */
+@media(min-width:761px){.r2 .main-nav{gap:clamp(10px,1.4vw,24px)}}
+
+@media(min-width:761px) and (max-width:920px){
+ .r2 .header{position:relative}.r2 .head-inner{min-height:78px;flex-wrap:wrap;padding-top:16px;padding-bottom:16px}
+ .r2 .main-nav{display:flex;flex-wrap:wrap;justify-content:flex-start;width:100%;padding-top:20px;gap:12px 22px;font-size:14px}
+ .js .r2 .main-nav{display:none}.js .r2 .header.menu-open .main-nav{display:flex}
+ .js .r2 .menu-button{display:inline-flex}.r2 .main-nav .language{padding-left:0;border:0}
+}

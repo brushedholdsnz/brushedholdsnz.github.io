@@ -1,0 +1,38 @@
+/* Library styles are scoped so the R5 documentary pages remain unchanged. */
+.library-page [hidden]{display:none!important}
+.library-page .library-hero{padding:clamp(48px,8vw,92px) 0;background:radial-gradient(ellipse at 80% 60%,#173a3e,transparent 62%),#0b1215}
+.library-page .library-hero-inner{display:flex;align-items:center;justify-content:space-between;gap:30px}
+.library-page .library-hero h1{margin-bottom:18px;font-size:clamp(40px,5.5vw,74px)}
+.library-page .library-hero .intro{max-width:670px;margin-bottom:0}
+.library-page .library-mark{flex:none;width:clamp(100px,16vw,182px);aspect-ratio:1;display:grid;place-items:center;background:#173438;border:1px solid #4b7770;border-radius:22px}
+.library-page .library-mark img{width:56%;height:auto}
+.library-page .library-content{padding:clamp(38px,5vw,70px) 0;min-height:360px}
+.library-page .catalogue-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,280px);gap:18px;margin-bottom:24px}
+.library-page label{display:block;font-weight:650;font-size:14px;margin-bottom:6px}
+.library-page input,.library-page select{width:100%;background:white;color:#193a47;border:1px solid #96b2ad;border-radius:6px;padding:12px;font:inherit;min-height:48px}
+.library-page input:focus-visible,.library-page select:focus-visible{outline:3px solid #287e75;outline-offset:3px}
+.library-page .catalogue-status{color:#38565d;font-size:15px;margin-bottom:20px}
+.library-page .library-empty{max-width:820px;border-left:4px solid #287e75;background:white;padding:clamp(22px,4vw,42px);border-radius:6px}
+.library-page .library-empty h2{font-size:clamp(26px,3.5vw,38px);margin-bottom:14px}
+.library-page .library-empty p{color:#38565d;margin-bottom:0;max-width:660px}
+.library-page .book-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}
+.library-page .book-card{min-width:0;display:flex;flex-direction:column;border:1px solid #c2d3ce;border-radius:10px;background:white;overflow:hidden}
+.library-page .book-cover{height:215px;width:100%;object-fit:contain;background:#e3eae4;display:block}
+.library-page .book-placeholder{height:215px;background:#173a47;display:grid;place-items:center}
+.library-page .book-placeholder img{width:88px;height:auto}
+.library-page .book-detail{padding:20px;display:flex;flex-direction:column;flex:1;gap:12px}
+.library-page .book-detail h3{margin:0;font-size:23px;line-height:1.15;overflow-wrap:anywhere}
+.library-page .book-detail p{margin:0;color:#38565d;font-size:14px}
+.library-page .book-actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+.library-page .book-actions a,.library-page .reader-button,.library-page .reader-download{display:inline-flex;justify-content:center;align-items:center;border-radius:6px;min-height:44px;padding:9px 13px;font:650 14px var(--sans);background:#193a47;color:white;border:1px solid #193a47;text-decoration:none}
+.library-page .book-actions a[download],.library-page .reader-download{background:white;color:#193a47}
+.library-page .book-actions a:hover,.library-page .reader-button:hover,.library-page .reader-download:hover{text-decoration:underline}
+.library-page .reader-back{display:inline-block;margin-bottom:20px}
+.library-page .reader-meta{color:#38565d;margin-top:-12px}
+.library-page .reader-toolbar{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px;border:1px solid #c2d3ce;background:white;border-radius:8px;margin-bottom:20px}
+.library-page .reader-select{min-width:0;flex:1 1 230px}
+.library-page .reader-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.library-page .reader-button:disabled{opacity:.45;cursor:default}
+.library-page #reading-frame{width:100%;height:clamp(480px,78vh,1100px);display:block;background:white;border:1px solid #c2d3ce;border-radius:8px}
+@media(max-width:760px){.library-page .library-hero-inner{align-items:start}.library-page .library-mark{width:80px}.library-page .catalogue-tools{grid-template-columns:1fr}}
+@media(max-width:420px){.library-page .library-mark{display:none}.library-page .reader-buttons{width:100%}.library-page .reader-buttons>*{flex:1}.library-page .book-grid{grid-template-columns:1fr}}
