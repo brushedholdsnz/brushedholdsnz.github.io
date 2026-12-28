@@ -36,3 +36,8 @@
 .library-page #reading-frame{width:100%;height:clamp(480px,78vh,1100px);display:block;background:white;border:1px solid #c2d3ce;border-radius:8px}
 @media(max-width:760px){.library-page .library-hero-inner{align-items:start}.library-page .library-mark{width:80px}.library-page .catalogue-tools{grid-template-columns:1fr}}
 @media(max-width:420px){.library-page .library-mark{display:none}.library-page .reader-buttons{width:100%}.library-page .reader-buttons>*{flex:1}.library-page .book-grid{grid-template-columns:1fr}}
+
+.library-page .book-edition{border-top:1px solid #c2d3ce;padding-top:12px;display:grid;gap:8px}
+
+.library-page .reading-stage{position:relative;width:100%;min-width:0;overflow:hidden;background:#e3eae4;border-radius:8px}
+.library-page .reading-stage.fixed-canvas #reading-frame{position:absolute;top:0;max-width:none;transform-origin:top left;border:0;border-radius:0}

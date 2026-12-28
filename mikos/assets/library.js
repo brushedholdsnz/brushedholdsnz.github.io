@@ -9,33 +9,42 @@
   const params = new URLSearchParams(location.search);
   const id = params.get('book');
   const idPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  const releaseBase='https://github.com/brushedholdsnz/brushedholdsnz.github.io/releases/download/mikos-library-adaptable-v6/';
+  function releaseAsset(b,e){
+    const expected=releaseBase+b.id+'-adaptable.epub';
+    if(e.download_url!==expected)throw Error('Invalid release asset');
+    return expected;
+  }
   const assetPath = /^(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/;
   function asset(book, file) {
     if (typeof file !== 'string' || !assetPath.test(file) ||
         file.split('/').some(x => x === '.' || x === '..')) throw Error('Invalid path');
     return new URL('books/' + book + '/' + file, base).href;
   }
-  function validBook(b) {
-    if (!b || typeof b.id !== 'string' || !idPattern.test(b.id) || b.publication !== 'authorized' ||
-        typeof b.title !== 'string' || !b.title.trim() ||
-        typeof b.edition !== 'string' || !b.edition.trim() ||
+  function validGroup(b) {
+    if (!b || typeof b.id !== 'string' || !idPattern.test(b.id) || typeof b.title !== 'string' || !b.title.trim() ||
         typeof b.language !== 'string' || !/^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(b.language) ||
-        typeof b.family !== 'string' || !b.family.trim() ||
-        !Number.isSafeInteger(b.bytes) || b.bytes <= 0 ||
-        !/^[0-9a-f]{64}$/.test(b.sha256) ||
-        typeof b.download !== 'string' || !b.download.endsWith('.epub') ||
-        !Array.isArray(b.chapters) || !b.chapters.length) return false;
+        typeof b.family !== 'string' || !b.family.trim() || !Array.isArray(b.editions) || !b.editions.length || b.editions.length>2) return false;
+    const variants=new Set();
     try {
-      asset(b.id,b.download);
-      if (b.cover) asset(b.id,b.cover);
-      for(const c of b.chapters) {
-        if(!c || typeof c.title !== 'string' || !c.title.trim() ||
-           typeof c.file !== 'string' || !c.file.endsWith('.html')) return false;
-        asset(b.id,c.file);
+      if(b.cover)asset(b.id,b.cover);
+      for(const e of b.editions) {
+        if(!e || !['adaptable','fixed'].includes(e.id) || variants.has(e.id) || e.publication!=='authorized' ||
+           typeof e.edition!=='string'||!e.edition.trim()||
+           !Number.isSafeInteger(e.bytes)||e.bytes<1||e.bytes>80*1024*1024||typeof e.sha256!=='string'||!/^[0-9a-f]{64}$/.test(e.sha256))return false;
+        if(e.id==='fixed'){
+          if(e.reader!=='epub'||e.download!=='fixed.epub')return false;
+          asset(b.id,e.download);
+        }else{
+          if(e.reader!=='download'||e.edition!=='V6')return false;
+          releaseAsset(b,e);
+        }
+        variants.add(e.id);
       }
       return true;
-    } catch { return false; }
+    } catch {return false;}
   }
+  const editionLabel=e=>e.id==='adaptable'?t('Adaptable','Reflowable'):t('Página fija','Fixed layout');
   const families = {
     'sofia': t('Saga de Sofía','Sofía saga'),
     'coral': t('Universo coral','Coral universe'),
@@ -65,17 +74,30 @@
     }
     const detail=el('div','book-detail');
     const title=el('h3',null,b.title); title.lang=b.language; detail.append(title);
-    detail.append(el('p',null,label(b.family)+' · '+b.edition+' · '+language(b.language)));
+    detail.append(el('p',null,label(b.family)+' · '+(b.editions?'':b.edition+' · ')+language(b.language)));
     if(typeof b.description === 'string' && b.description.trim()) {
       const p=el('p',null,b.description); p.lang=b.language; detail.append(p);
     }
-    const actions=el('div','book-actions');
-    const read=el('a',null,t('Leer en línea','Read online')); read.href='?book='+encodeURIComponent(b.id);
-    read.setAttribute('aria-label',t('Leer en línea: ','Read online: ')+b.title);
-    const download=el('a',null,t('Descargar EPUB · ','Download EPUB · ')+fmtSize(b.bytes));
-    download.href=asset(b.id,b.download); download.download=b.download.split('/').pop();
-    download.setAttribute('aria-label',t('Descargar EPUB: ','Download EPUB: ')+b.title);
-    actions.append(read,download); detail.append(actions); a.append(detail); return a;
+    // Reading and downloading are separate affordances and separate approvals.
+    for(const e of [...b.editions].sort((x,y)=>x.id==='fixed'?-1:y.id==='fixed'?1:0)){
+      const label=editionLabel(e);
+      const variant=el('div','book-edition');
+      variant.append(el('p',null,label+' · '+e.edition));
+      const actions=el('div','book-actions');
+      if(e.id==='fixed'){
+        const read=el('a',null,t('Leer en línea','Read online'));
+        read.href='?book='+encodeURIComponent(b.id)+'&edition=fixed';
+        read.setAttribute('aria-label',t('Leer en línea: ','Read online: ')+b.title+' · '+label);
+        actions.append(read);
+      }else{
+        const download=el('a',null,t('Descargar EPUB adaptable · ','Download reflowable EPUB · ')+fmtSize(e.bytes));
+        download.href=releaseAsset(b,e);download.download=b.id+'-adaptable.epub';
+        download.setAttribute('aria-label',t('Descargar EPUB adaptable: ','Download reflowable EPUB: ')+b.title);
+        actions.append(download);
+      }
+      variant.append(actions);detail.append(variant);
+    }
+    a.append(detail);return a;
   }
   function catalogue(books) {
     if(!books.length) {
@@ -98,53 +120,82 @@
     }
     search.addEventListener('input',render); family.addEventListener('change',render); render();
   }
-  function reader(b) {
-    $('catalogue').hidden=true; $('reader').hidden=false;
-    heading.textContent=b.title; heading.lang=b.language;
+  async function directReader(b,e) {
+    $('catalogue').hidden=true;$('reader').hidden=false;
+    heading.textContent=b.title;heading.lang=b.language;
     document.title=b.title+' · '+t('Biblioteca MIKOS','MIKOS Library');
-    $('reader-meta').textContent=b.edition+' · '+language(b.language);
-    $('reader-download').href=asset(b.id,b.download); $('reader-download').download=b.download.split('/').pop();
-    const select=$('chapter-select'), prev=$('chapter-prev'), next=$('chapter-next'), frame=$('reading-frame');
-    b.chapters.forEach((c,i)=> {const o=el('option',null,(i+1)+' · '+c.title);o.value=String(i);select.append(o);});
-    let n=Number(params.get('chapter')||0);
-    if(!Number.isSafeInteger(n)||n<0||n>=b.chapters.length)n=0;
-    let seq=0;
-    async function show(i) {
-      if(i<0||i>=b.chapters.length)return;
-      const current=++seq; n=i; select.value=String(i);
-      prev.disabled=i===0;next.disabled=i===b.chapters.length-1;
-      const p=new URLSearchParams({book:b.id,chapter:String(i)});
-      history.replaceState(null,'','?'+p.toString());
-      document.querySelector('.language').href=document.querySelector('.language').href.split('?')[0]+'?'+p.toString();
-      const src=asset(b.id,b.chapters[i].file);
-      $('reader-status').textContent=t('Cargando página…','Loading page…');frame.hidden=true;
-      try{
-        const r=await fetch(src,{method:'HEAD',credentials:'same-origin'});
-        if(current!==seq)return;
-        if(!r.ok)throw Error('Not found');
-        frame.src=src; frame.hidden=false;
-        $('reader-status').textContent=t('Página o capítulo ','Page or chapter ')+(i+1)+' / '+b.chapters.length;
-      }catch{
-        if(current!==seq)return;
-        $('reader-status').textContent=t('No se pudo cargar el contenido. Puedes descargar el EPUB.','The content could not be loaded. You can download the EPUB.');
+    $('reader-meta').textContent=editionLabel(e)+' · '+e.edition+' · '+language(b.language);
+    const url=asset(b.id,e.download);
+    // A fixed EPUB is loaded for reading; only a separately authorized adaptable is offered for download.
+    const download=$('reader-download'),adapt=b.editions.find(x=>x.id==='adaptable');
+    download.hidden=!adapt;
+    if(adapt){download.href=releaseAsset(b,adapt);download.download=b.id+'-adaptable.epub';}
+    const select=$('chapter-select'),prev=$('chapter-prev'),next=$('chapter-next'),frame=$('reading-frame'),stage=$('reading-stage');
+    frame.setAttribute('sandbox','');frame.hidden=true;select.disabled=true;prev.disabled=true;next.disabled=true;
+    const message=$('reader-status');message.textContent=t('Verificando y abriendo el EPUB de página fija…','Verifying and opening the fixed-layout EPUB…');
+    let geometry=null;
+    function resize(){
+      const fit=globalThis.MikosEPUB.fitCanvas(geometry,stage.clientWidth);
+      stage.classList.toggle('fixed-canvas',!!fit);
+      if(fit){
+        frame.style.width=geometry.width+'px';frame.style.height=geometry.height+'px';
+        frame.style.left=fit.left+'px';frame.style.transform='scale('+fit.scale+')';
+        stage.style.height=fit.visualHeight+'px';
+      }else{
+        for(const k of ['width','height','left','transform'])frame.style[k]='';
+        stage.style.height='';
       }
     }
-    prev.addEventListener('click',()=>show(n-1)); next.addEventListener('click',()=>show(n+1));
-    select.addEventListener('change',()=>show(Number(select.value)));show(n);
+    if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(resize);ro.observe(stage);}
+    else globalThis.addEventListener?.('resize',resize);
+    let opened;
+    try{opened=await globalThis.MikosEPUB.open(url,e);}
+    catch(error){
+      if(error.integrityVerified===true)message.textContent=t('La edición fija coincide con el registro, pero no pudo abrirse.','The fixed edition matches the register but could not be opened.');
+      else message.textContent=t('No se pudo verificar la edición de página fija.','The fixed-layout edition could not be verified.');
+      return;
+    }
+    opened.pages.forEach((c,i)=>{const o=el('option',null,(i+1)+(c.title?' · '+c.title:''));o.value=String(i);select.append(o);});
+    select.disabled=false;
+    let n=Number(params.get('chapter')||0);if(!Number.isSafeInteger(n)||n<0||n>=opened.pages.length)n=0;
+    let seq=0;
+    // Serialize extraction jobs and ignore superseded responses.
+    let pending=Promise.resolve();
+    function show(i){
+      if(i<0||i>=opened.pages.length)return;
+      const current=++seq;n=i;select.value=String(i);prev.disabled=i===0;next.disabled=i===opened.pages.length-1;
+      const p=new URLSearchParams({book:b.id,edition:e.id,chapter:String(i)});
+      history.replaceState(null,'','?'+p.toString());document.querySelector('.language').href=document.querySelector('.language').href.split('?')[0]+'?'+p.toString();
+      message.textContent=t('Cargando página…','Loading page…');frame.hidden=true;
+      pending=pending.catch(()=>{}).then(async()=>{
+        if(current!==seq)return;
+        try{const page=await opened.renderPage(i);if(current!==seq)return;
+          geometry=page.geometry;frame.srcdoc=page.html;frame.hidden=false;resize();
+          const warning=geometry&&geometry.status!=='declared'?t(' · Geometría de origen pendiente de revisión.',' · Source geometry pending review.'):'';
+          message.textContent=t('Página o capítulo ','Page or chapter ')+(i+1)+' / '+opened.pages.length+warning;
+        }catch{if(current===seq)message.textContent=t('No se pudo mostrar esta página de la edición fija.','This fixed-layout page could not be displayed.');}
+      });
+    }
+    prev.addEventListener('click',()=>show(n-1));next.addEventListener('click',()=>show(n+1));select.addEventListener('change',()=>show(Number(select.value)));show(n);
   }
   (async()=>{
     try{
       const r=await fetch(new URL('catalog.json',base),{credentials:'same-origin'});
       if(!r.ok)throw Error('Catalog unavailable');
       const data=await r.json();
-      if(data.schema!==1||!Array.isArray(data.books))throw Error('Invalid catalog');
+      // Legacy empty catalogs are harmless; populated legacy catalogs are ambiguous and rejected.
+      if(!Array.isArray(data.books)||!(data.schema===3||([1,2].includes(data.schema)&&data.books.length===0)))throw Error('Invalid catalog');
       const ids=new Set(),books=[];
-      for(const b of data.books) { if(!validBook(b)||ids.has(b.id))throw Error('Invalid catalog entry');ids.add(b.id);books.push(b); }
+      for(const b of data.books){if(!validGroup(b)||ids.has(b.id))throw Error('Invalid catalog entry');ids.add(b.id);books.push(b);}
       if(id!==null){
-        const match=books.find(b=>b.id===id);
-        if(match)reader(match);
-        else status.textContent=t('Esta edición no está disponible.','This edition is not available.');
-      } else catalogue(books);
+        const match=books.find(b=>b.id===id),requested=params.get('edition');
+        const ed=match?.editions.find(e=>e.id==='fixed');
+        if(ed&&(requested===null||requested==='fixed'))await directReader(match,ed);
+        else if(match){
+          catalogue([match]);
+          status.textContent=t('La lectura en línea solo está disponible en la edición de página fija.','Online reading is available only in the fixed-layout edition.');
+        }else status.textContent=t('Esta edición no está disponible.','This edition is not available.');
+      }else catalogue(books);
     }catch{
       status.textContent=t('No se pudo cargar el catálogo. Inténtalo de nuevo más tarde.','The catalog could not be loaded. Please try again later.');
     }
