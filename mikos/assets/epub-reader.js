@@ -273,7 +273,66 @@
       d.head.insertBefore(fallback,csp.nextSibling);
       return {html:'<!doctype html>'+d.documentElement.outerHTML,geometry};
     }
-    return {pages,renderPage,render:async index=>(await renderPage(index)).html};
+    // Rebuild semantic content only. Never attach publisher markup, attributes
+    // or CSS to the host page. Images still come from the verified archive.
+    async function directPage(index,{textScale=100}={}){
+      if(fixed||!Number.isInteger(index)||!pages[index])bad();
+      const member=pages[index].file;
+      const doc=xml((await z.text(member)).replace(/<!DOCTYPE\s+html\s*>/i,''));
+      const body=first(doc,'body');
+      if(!body)bad();
+      const host=document.createElement('article');
+      host.className='direct-page';
+      host.tabIndex=0;
+      host.lang=doc.documentElement.getAttribute('lang')||'es';
+      const root=host.attachShadow({mode:'closed'});
+      const style=document.createElement('style');
+      style.textContent=`
+        :host{color:#182f32;background:#f6f2e9;text-align:left}
+        article{box-sizing:border-box;max-width:42em;margin:auto;padding:1em 5% 2em;
+          font-family:Georgia,serif;line-height:1.58;overflow-wrap:anywhere}
+        h1,h2,h3{color:#365c43;font-weight:normal;line-height:1.2;margin:.45em 0 .75em}
+        h1{font-size:1.72em}h2{font-size:1.35em}p{margin:0 0 .85em}
+        figure{margin:1em 0}figcaption,small{font: .9em/1.45 sans-serif}
+        img{display:block;max-width:100%;height:auto;margin:0 auto;object-fit:contain}
+        table,pre{display:block;overflow:auto}ol,ul{padding-left:1.5em}
+        li{margin-bottom:.55em}blockquote{margin:1em}`;
+      const article=document.createElement('article');
+      article.style.fontSize=Math.max(80,Math.min(160,textScale))+'%';
+      root.append(style,article);
+      const tags=new Set('section div span h1 h2 h3 h4 h5 h6 p strong b em i u s small sup sub br hr ol ul li dl dt dd blockquote figure figcaption table thead tbody tr th td caption pre code ruby rt rp'.split(' '));
+      const skip=new Set('script style template noscript iframe object embed audio video form link meta'.split(' '));
+      let images=0;
+      async function copy(source,target){
+        for(const child of source.childNodes){
+          if(child.nodeType===3){target.append(child.nodeValue);continue;}
+          if(child.nodeType!==1)continue;
+          const tag=child.localName.toLowerCase();
+          if(skip.has(tag))continue;
+          if(tag==='img'||tag==='image'){
+            const ref=child.getAttribute('src')||child.getAttribute('href')||child.getAttribute('xlink:href');
+            const img=document.createElement('img');
+            img.alt=child.getAttribute('alt')||'';
+            const src=await resource(member,ref,'image');
+            if(!/^data:image\/(jpeg|png|gif|webp|avif);base64,/i.test(src))bad();
+            img.src=src;
+            await img.decode();
+            target.append(img);
+            images++;
+            continue;
+          }
+          if(!tags.has(tag)){await copy(child,target);continue;}
+          const node=document.createElement(tag);
+          target.append(node);
+          await copy(child,node);
+        }
+      }
+      cache.clear();
+      await copy(body,article);
+      if(!images&&!article.textContent.trim())bad();
+      return host;
+    }
+    return {pages,directPage,renderPage,render:async index=>(await renderPage(index)).html};
   }
   async function open(url,expected){return openBytes(await fetchBytes(url,expected.bytes),expected);}
   const api={open,openBytes,zip,path,sha256,MAX_FILE,pageGeometry,fitCanvas};

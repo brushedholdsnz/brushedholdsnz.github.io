@@ -247,7 +247,10 @@
       const candidate=frameTemplate.cloneNode(false);
       candidate.removeAttribute('id');
       candidate.removeAttribute('srcdoc');
-      candidate.hidden=true;
+      candidate.hidden=false;
+      candidate.className='preparing-page';
+      candidate.setAttribute('aria-hidden','true');
+      candidate.inert=true;
       return new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>cancel(),12000);
         function cleanup(){
@@ -267,6 +270,24 @@
         stage.append(candidate);
       });
     }
+    const canReadDirect=reflow&&typeof opened.directPage==='function';
+    let direct=canReadDirect;
+    const mode=el('button','reader-button');
+    function labelMode(){
+      mode.textContent=direct?t('Ver diseño original','View original layout'):t('Lectura simple','Simple reading');
+    }
+    if(canReadDirect){
+      mode.type='button';
+      labelMode();
+      sizeControls.append(mode);
+      mode.addEventListener('click',()=>{direct=!direct;labelMode();show(n);});
+    }
+    async function bounded(work,ms){
+      let timer;
+      try{return await Promise.race([work,new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(new Error('Page timeout')),ms);
+      })]);}finally{clearTimeout(timer);}
+    }
     let pending=Promise.resolve();
     function show(i){
       if(!Number.isInteger(i)||i<0||i>=opened.pages.length)return;
@@ -279,20 +300,32 @@
       message.textContent=t('Cargando página ','Loading page ')+(i+1)+'…';
       pending=pending.catch(()=>{}).then(async()=>{
         if(current!==seq)return;
-        let timeout;
         try{
-          const page=await Promise.race([
-            opened.renderPage(i,{textScale}),
-            new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Page timeout')),12000);})
-          ]);
-          clearTimeout(timeout);
+          let candidate,layout=null;
+          if(direct){
+            try{candidate=await bounded(opened.directPage(i,{textScale}),8000);}
+            catch{
+              if(current!==seq)return;
+              // Preserve original layout for unsupported EPUB markup.
+            }
+          }
           if(current!==seq)return;
-          const candidate=await loadPage(page.html);
+          if(!candidate){
+            const page=await bounded(opened.renderPage(i,{textScale}),12000);
+            if(current!==seq)return;
+            candidate=await loadPage(page.html);
+            layout=page.geometry;
+          }else{
+            stage.append(candidate);
+          }
           if(current!==seq){candidate.remove();return;}
           frame.remove();
           frame=candidate;
+          frame.inert=false;
+          frame.removeAttribute('aria-hidden');
+          frame.classList?.remove('preparing-page');
           frame.id='reading-frame';
-          geometry=page.geometry;
+          geometry=layout;
           frame.hidden=false;
           resize();
           displayed=i;
@@ -308,7 +341,7 @@
           retry.type='button';
           retry.addEventListener('click',()=>show(i));
           message.append(retry);
-        }finally{clearTimeout(timeout);}
+        }
       });
     }
     if(reflow){
