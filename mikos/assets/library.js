@@ -36,6 +36,14 @@
           !/^[0-9a-f]{64}$/.test(a.sha256)||a.language!=='es-MX'||a.voice!=='Paulina')return false;
         asset(b.id,a.file);
       }
+      if(b.audio_natural){
+        const a=b.audio_natural;
+        if(!b.audio||a.file!==b.audio.file.replace('-audiolibro.m4a','-elevenlabs.m4a')||
+          !Number.isSafeInteger(a.bytes)||a.bytes<1||!Number.isSafeInteger(a.duration_seconds)||a.duration_seconds<1||
+          !/^[0-9a-f]{64}$/.test(a.sha256)||a.language!=='es-419'||a.model!=='Eleven v4'||
+          !['Kate 2','Brian CM','Izael','Camilo'].includes(a.voice))return false;
+        asset(b.id,a.file);
+      }
       for(const e of b.editions) {
         if(!e || !['adaptable','fixed'].includes(e.id) || variants.has(e.id) || e.publication!=='authorized' ||
            typeof e.edition!=='string'||!e.edition.trim()||
@@ -147,13 +155,25 @@
     $('catalogue').hidden=true;$('reader').hidden=false;
     $('reader-title').textContent=b.title;$('reader-title').lang=b.language;
     document.title=b.title+' · '+t('Audiolibro MIKOS','MIKOS Audiobook');
-    const a=b.audio, url=asset(b.id,a.file), minutes=Math.round(a.duration_seconds/60);
-    $('reader-meta').textContent=t('Audiolibro','Audiobook')+' · '+minutes+' min · '+t('Voz Paulina','Paulina voice');
+    const player=$('audio-player'), download=$('audio-download');
     $('reader-toolbar').hidden=true;$('reading-stage').hidden=true;$('reader-status').hidden=true;$('reader-download').hidden=true;
     $('audio-panel').hidden=false;
-    const player=$('audio-player'), download=$('audio-download');
-    player.src=url;download.href=url;download.download=a.file;
-    $('audio-info').textContent=t('Español de México · Narración sintética','Mexican Spanish · Synthetic narration');
+    const info=$('audio-info');
+    function useAudio(natural){
+      const a=natural?b.audio_natural:b.audio, url=asset(b.id,a.file);
+      $('reader-meta').textContent=t('Audiolibro','Audiobook')+' · '+Math.round(a.duration_seconds/60)+' min · '+a.voice;
+      player.src=url;download.href=url;download.download=a.file;
+      info.textContent=natural?t('Español latinoamericano · Narración sintética ElevenLabs','Latin American Spanish · ElevenLabs synthetic narration'):t('Español de México · Narración sintética Paulina','Mexican Spanish · Paulina synthetic narration');
+    }
+    if(b.audio_natural){
+      const label=el('label',null,t('Voz de narración ','Narration voice ')), select=el('select');
+      for(const [value,title] of [['natural','ElevenLabs · '+b.audio_natural.voice],['paulina','Paulina']]){
+        const option=el('option',null,title);option.value=value;select.append(option);
+      }
+      label.append(select);info.before(label);
+      select.addEventListener('change',()=>useAudio(select.value==='natural'));
+    }
+    useAudio(!!b.audio_natural);
     player.addEventListener('error',()=>{$('audio-status').textContent=t('No se pudo reproducir el audio. Puedes descargarlo.','Audio could not be played. You can download it.');});
     const p=new URLSearchParams({book:b.id,edition:'audio'});
     document.querySelector('.language').href=document.querySelector('.language').href.split('?')[0]+'?'+p.toString();
