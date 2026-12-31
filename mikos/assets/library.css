@@ -46,3 +46,8 @@
 .library-page .text-size-controls span{font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}
 .library-page .reading-stage:not(.fixed-canvas) #reading-frame{height:clamp(320px,75dvh,1100px)}
 @media(max-width:520px){.library-page .reader-toolbar{padding:10px}.library-page .text-size-controls{width:100%}}
+
+.library-page .audio-panel{padding:20px;background:white;border:1px solid #c2d3ce;border-radius:8px;display:grid;gap:14px;max-width:760px}
+.library-page .audio-panel p{margin:0;color:#38565d}
+.library-page .audio-panel audio{width:100%}
+.library-page .audio-panel .reader-download{justify-self:start}

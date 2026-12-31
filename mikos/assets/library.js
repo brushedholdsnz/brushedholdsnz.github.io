@@ -29,6 +29,13 @@
     const variants=new Set();
     try {
       if(b.cover)asset(b.id,b.cover);
+      if(b.audio){
+        const a=b.audio, e=b.editions.find(x=>x.id==='adaptable');
+        if(!e||typeof e.web_file!=='string'||a.file!==e.web_file.replace('-adaptable.epub','-audiolibro.m4a')||
+          !Number.isSafeInteger(a.bytes)||a.bytes<1||!Number.isSafeInteger(a.duration_seconds)||a.duration_seconds<1||
+          !/^[0-9a-f]{64}$/.test(a.sha256)||a.language!=='es-MX'||a.voice!=='Paulina')return false;
+        asset(b.id,a.file);
+      }
       for(const e of b.editions) {
         if(!e || !['adaptable','fixed'].includes(e.id) || variants.has(e.id) || e.publication!=='authorized' ||
            typeof e.edition!=='string'||!e.edition.trim()||
@@ -105,6 +112,12 @@
         download.setAttribute('aria-label',t('Descargar EPUB adaptable: ','Download reflowable EPUB: ')+b.title);
         actions.append(download);
       }
+      if(b.audio&&e.id==='adaptable'){
+        const listen=el('a',null,t('Escuchar audiolibro','Listen to audiobook'));
+        listen.href='?book='+encodeURIComponent(b.id)+'&edition=audio';
+        listen.setAttribute('aria-label',t('Escuchar audiolibro: ','Listen to audiobook: ')+b.title);
+        actions.append(listen);
+      }
       variant.append(actions);detail.append(variant);
     }
     a.append(detail);return a;
@@ -129,6 +142,21 @@
       if(!matches.length) status.textContent=t('No se encontraron libros con esos filtros.','No books match these filters.');
     }
     search.addEventListener('input',render); family.addEventListener('change',render); render();
+  }
+  function audioReader(b){
+    $('catalogue').hidden=true;$('reader').hidden=false;
+    $('reader-title').textContent=b.title;$('reader-title').lang=b.language;
+    document.title=b.title+' · '+t('Audiolibro MIKOS','MIKOS Audiobook');
+    const a=b.audio, url=asset(b.id,a.file), minutes=Math.round(a.duration_seconds/60);
+    $('reader-meta').textContent=t('Audiolibro','Audiobook')+' · '+minutes+' min · '+t('Voz Paulina','Paulina voice');
+    $('reader-toolbar').hidden=true;$('reading-stage').hidden=true;$('reader-status').hidden=true;$('reader-download').hidden=true;
+    $('audio-panel').hidden=false;
+    const player=$('audio-player'), download=$('audio-download');
+    player.src=url;download.href=url;download.download=a.file;
+    $('audio-info').textContent=t('Español de México · Narración sintética','Mexican Spanish · Synthetic narration');
+    player.addEventListener('error',()=>{$('audio-status').textContent=t('No se pudo reproducir el audio. Puedes descargarlo.','Audio could not be played. You can download it.');});
+    const p=new URLSearchParams({book:b.id,edition:'audio'});
+    document.querySelector('.language').href=document.querySelector('.language').href.split('?')[0]+'?'+p.toString();
   }
   async function directReader(b,e) {
     $('catalogue').hidden=true;$('reader').hidden=false;
@@ -210,7 +238,8 @@
         const fixed=match?.editions.find(e=>e.id==='fixed');
         const adaptable=match?.editions.find(e=>e.id==='adaptable'&&e.reader==='reflowable');
         const ed=requested==='adaptable'?adaptable:requested==='fixed'?fixed:requested===null?(adaptable||fixed):null;
-        if(ed)await directReader(match,ed);
+        if(requested==='audio'&&match?.audio)audioReader(match);
+        else if(ed)await directReader(match,ed);
         else if(match){
           catalogue([match]);
           status.textContent=t('La lectura en línea no está disponible para esta edición.','Online reading is unavailable for this edition.');
