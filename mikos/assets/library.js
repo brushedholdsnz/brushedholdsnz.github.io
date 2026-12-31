@@ -11,8 +11,9 @@
   const idPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
   const releaseBase='https://github.com/brushedholdsnz/brushedholdsnz.github.io/releases/download/mikos-library-adaptable-v6/';
   function releaseAsset(b,e){
-    const expected=releaseBase+b.id+'-adaptable.epub';
-    if(e.download_url!==expected)throw Error('Invalid release asset');
+    const stem=b.title.normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    const expected=releaseBase+stem+'-'+b.id.toUpperCase()+'-adaptable.epub';
+    if(e.download_url!==expected && e.download_url!==releaseBase+b.id+'-adaptable.epub')throw Error('Invalid release asset');
     return expected;
   }
   const assetPath = /^(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/;
@@ -91,7 +92,7 @@
         actions.append(read);
       }else{
         const download=el('a',null,t('Descargar EPUB adaptable · ','Download reflowable EPUB · ')+fmtSize(e.bytes));
-        download.href=releaseAsset(b,e);download.download=b.id+'-adaptable.epub';
+        download.href=releaseAsset(b,e);download.download=new URL(download.href).pathname.split('/').pop();
         download.setAttribute('aria-label',t('Descargar EPUB adaptable: ','Download reflowable EPUB: ')+b.title);
         actions.append(download);
       }
@@ -129,7 +130,7 @@
     // A fixed EPUB is loaded for reading; only a separately authorized adaptable is offered for download.
     const download=$('reader-download'),adapt=b.editions.find(x=>x.id==='adaptable');
     download.hidden=!adapt;
-    if(adapt){download.href=releaseAsset(b,adapt);download.download=b.id+'-adaptable.epub';}
+    if(adapt){download.href=releaseAsset(b,adapt);download.download=new URL(download.href).pathname.split('/').pop();}
     const select=$('chapter-select'),prev=$('chapter-prev'),next=$('chapter-next'),frame=$('reading-frame'),stage=$('reading-stage');
     frame.setAttribute('sandbox','');frame.hidden=true;select.disabled=true;prev.disabled=true;next.disabled=true;
     const message=$('reader-status');message.textContent=t('Verificando y abriendo el EPUB de página fija…','Verifying and opening the fixed-layout EPUB…');
