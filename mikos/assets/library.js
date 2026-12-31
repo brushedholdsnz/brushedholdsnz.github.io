@@ -191,7 +191,8 @@
     const download=$('reader-download'),adapt=b.editions.find(x=>x.id==='adaptable');
     download.hidden=!adapt;
     if(adapt){download.href=adapt.reader==='reflowable'?asset(b.id,adapt.web_file):releaseAsset(b,adapt);download.download=new URL(download.href).pathname.split('/').pop();}
-    const select=$('chapter-select'),prev=$('chapter-prev'),next=$('chapter-next'),frame=$('reading-frame'),stage=$('reading-stage');
+    const select=$('chapter-select'),prev=$('chapter-prev'),next=$('chapter-next'),stage=$('reading-stage');
+    let frame=$('reading-frame');
     frame.setAttribute('sandbox','');frame.hidden=true;select.disabled=true;prev.disabled=true;next.disabled=true;
     const sizeControls=$('text-size-controls'),smaller=$('text-smaller'),larger=$('text-larger');
     sizeControls.hidden=!reflow;
@@ -222,22 +223,92 @@
     opened.pages.forEach((c,i)=>{const o=el('option',null,(i+1)+(c.title?' · '+c.title:''));o.value=String(i);select.append(o);});
     select.disabled=false;
     let n=Number(params.get('chapter')||0);if(!Number.isSafeInteger(n)||n<0||n>=opened.pages.length)n=0;
-    let seq=0;
-    // Serialize extraction jobs and ignore superseded responses.
+    let seq=0, displayed=null, timer;
+    function position(i){
+      n=i;
+      select.value=String(i);
+      prev.disabled=i===0;
+      next.disabled=i===opened.pages.length-1;
+    }
+    function remember(i){
+      const query='?'+new URLSearchParams({book:b.id,edition:e.id,chapter:String(i)});
+      const languageLink=document.querySelector('.language');
+      if(languageLink)languageLink.href=languageLink.href.split('?')[0]+query;
+      // History writes are optional and may be throttled during rapid taps.
+      clearTimeout(timer);
+      timer=setTimeout(()=>{
+        try{history.replaceState(null,'',query);}catch{/* Keep reading. */}
+      },350);
+    }
+    // A separate sandbox keeps the current page readable until the new one loads.
+    const frameTemplate=frame.cloneNode(false);
+    let cancelLoad=null;
+    function loadPage(html){
+      const candidate=frameTemplate.cloneNode(false);
+      candidate.removeAttribute('id');
+      candidate.removeAttribute('srcdoc');
+      candidate.hidden=true;
+      return new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>cancel(),12000);
+        function cleanup(){
+          clearTimeout(timer);
+          candidate.onload=candidate.onerror=null;
+          cancelLoad=null;
+        }
+        function cancel(){
+          cleanup();
+          candidate.remove();
+          reject(new Error('Page load interrupted'));
+        }
+        cancelLoad=cancel;
+        candidate.onerror=cancel;
+        candidate.onload=()=>{cleanup();resolve(candidate);};
+        candidate.srcdoc=html;
+        stage.append(candidate);
+      });
+    }
     let pending=Promise.resolve();
     function show(i){
-      if(i<0||i>=opened.pages.length)return;
-      const current=++seq;n=i;select.value=String(i);prev.disabled=i===0;next.disabled=i===opened.pages.length-1;
-      const p=new URLSearchParams({book:b.id,edition:e.id,chapter:String(i)});
-      history.replaceState(null,'','?'+p.toString());document.querySelector('.language').href=document.querySelector('.language').href.split('?')[0]+'?'+p.toString();
-      message.textContent=t('Cargando página…','Loading page…');frame.hidden=true;
+      if(!Number.isInteger(i)||i<0||i>=opened.pages.length)return;
+      const current=++seq;
+      cancelLoad?.();
+      n=i;
+      if(displayed!==null)select.value=String(displayed);
+      prev.disabled=i===0;
+      next.disabled=i===opened.pages.length-1;
+      message.textContent=t('Cargando página ','Loading page ')+(i+1)+'…';
       pending=pending.catch(()=>{}).then(async()=>{
         if(current!==seq)return;
-        try{const page=await opened.renderPage(i,{textScale});if(current!==seq)return;
-          geometry=page.geometry;frame.srcdoc=page.html;frame.hidden=false;resize();
+        let timeout;
+        try{
+          const page=await Promise.race([
+            opened.renderPage(i,{textScale}),
+            new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Page timeout')),12000);})
+          ]);
+          clearTimeout(timeout);
+          if(current!==seq)return;
+          const candidate=await loadPage(page.html);
+          if(current!==seq){candidate.remove();return;}
+          frame.remove();
+          frame=candidate;
+          frame.id='reading-frame';
+          geometry=page.geometry;
+          frame.hidden=false;
+          resize();
+          displayed=i;
+          position(i);
+          remember(i);
           const warning=geometry&&geometry.status!=='declared'?t(' · Geometría de origen pendiente de revisión.',' · Source geometry pending review.'):'';
           message.textContent=t('Página o capítulo ','Page or chapter ')+(i+1)+' / '+opened.pages.length+warning;
-        }catch{if(current===seq)message.textContent=t('No se pudo mostrar esta página del EPUB.','This EPUB page could not be displayed.');}
+        }catch{
+          if(current!==seq)return;
+          if(displayed!==null)position(displayed);
+          message.textContent=t('No se pudo mostrar la página ','Could not display page ')+(i+1)+'. ';
+          const retry=el('button','reader-button',t('Reintentar','Retry'));
+          retry.type='button';
+          retry.addEventListener('click',()=>show(i));
+          message.append(retry);
+        }finally{clearTimeout(timeout);}
       });
     }
     if(reflow){
