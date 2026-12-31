@@ -177,7 +177,8 @@
     }
     const pages=[];
     for(const item of elements(spine,'itemref')){
-      // Preserve all spine members; non-linear items remain addressable.
+      // Skip supplemental spine items in the reflowable reading sequence.
+      if(!fixed && item.getAttribute('linear')==='no')continue;
       const m=byId.get(item.getAttribute('idref'));if(!m||!htmlType.has(m.type))bad();
       pages.push({file:m.file,title:''});
     }
@@ -224,7 +225,7 @@
       }
       return text;
     }
-    async function renderPage(index){
+    async function renderPage(index,options={}){
       if(!Number.isInteger(index)||index<0||index>=pages.length)bad();
       // Retain only this page's resource cache, bounding long-book memory.
       cache.clear();
@@ -256,7 +257,17 @@
         }
       }
       const viewport=d.querySelector('meta[name="viewport"]')?.getAttribute('content')||'';
-      const geometry=pageGeometry(viewport,[...d.querySelectorAll('style')].map(x=>x.textContent),d.body.getAttribute('style'),d.documentElement.getAttribute('style'),fixed);
+      const geometry=fixed?pageGeometry(viewport,[...d.querySelectorAll('style')].map(x=>x.textContent),d.body.getAttribute('style'),d.documentElement.getAttribute('style'),true):null;
+      if(!fixed){
+        const scale=Number.isFinite(options.textScale)?Math.min(160,Math.max(80,options.textScale)):100;
+        const responsive=d.createElement('style');
+        responsive.textContent='html{font-size:100%!important;background:white!important}'+
+          'body{box-sizing:border-box!important;width:auto!important;max-width:72ch!important;margin:0 auto!important;padding:clamp(12px,3vw,32px)!important;font-size:'+scale+'%!important;line-height:1.6!important;overflow-wrap:break-word!important}'+
+          'img,svg,video{max-width:100%!important;height:auto!important}'+
+          'table{max-width:100%!important;display:block;overflow-x:auto}'+
+          'pre{white-space:pre-wrap;overflow-wrap:anywhere}';
+        d.head.append(responsive);
+      }
       const csp=d.createElement('meta');csp.httpEquiv='Content-Security-Policy';csp.content=CSP;d.head.prepend(csp);
       const fallback=d.createElement('style');fallback.textContent=geometry?.width?'html{background:white;color:#111}':'html{background:white;color:#111} body{overflow-wrap:break-word} img{max-width:100%;height:auto}';
       d.head.insertBefore(fallback,csp.nextSibling);

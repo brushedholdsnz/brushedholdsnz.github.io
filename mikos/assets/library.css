@@ -41,3 +41,8 @@
 
 .library-page .reading-stage{position:relative;width:100%;min-width:0;overflow:hidden;background:#e3eae4;border-radius:8px}
 .library-page .reading-stage.fixed-canvas #reading-frame{position:absolute;top:0;max-width:none;transform-origin:top left;border:0;border-radius:0}
+
+.library-page .text-size-controls{display:flex;align-items:center;gap:8px}
+.library-page .text-size-controls span{font-variant-numeric:tabular-nums;min-width:4ch;text-align:center}
+.library-page .reading-stage:not(.fixed-canvas) #reading-frame{height:clamp(320px,75dvh,1100px)}
+@media(max-width:520px){.library-page .reader-toolbar{padding:10px}.library-page .text-size-controls{width:100%}}

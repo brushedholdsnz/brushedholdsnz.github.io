@@ -37,8 +37,10 @@
           if(e.reader!=='epub'||e.download!=='fixed.epub')return false;
           asset(b.id,e.download);
         }else{
-          if(e.reader!=='download'||e.edition!=='V6')return false;
-          releaseAsset(b,e);
+          if(!['download','reflowable'].includes(e.reader)||e.edition!=='V6')return false;
+          const url=releaseAsset(b,e);
+          if(e.reader==='reflowable' && (typeof e.web_file!=='string'||e.web_file!==new URL(url).pathname.split('/').pop()))return false;
+          if(e.reader==='reflowable')asset(b.id,e.web_file);
         }
         variants.add(e.id);
       }
@@ -92,7 +94,14 @@
         actions.append(read);
       }else{
         const download=el('a',null,t('Descargar EPUB adaptable · ','Download reflowable EPUB · ')+fmtSize(e.bytes));
-        download.href=releaseAsset(b,e);download.download=new URL(download.href).pathname.split('/').pop();
+        if(e.reader==='reflowable'){
+          const read=el('a',null,t('Leer en línea','Read online'));
+          read.href='?book='+encodeURIComponent(b.id)+'&edition=adaptable';
+          read.setAttribute('aria-label',t('Leer en línea: ','Read online: ')+b.title);
+          actions.append(read);
+        }
+        download.href=e.reader==='reflowable'?asset(b.id,e.web_file):releaseAsset(b,e);
+        download.download=new URL(download.href).pathname.split('/').pop();
         download.setAttribute('aria-label',t('Descargar EPUB adaptable: ','Download reflowable EPUB: ')+b.title);
         actions.append(download);
       }
@@ -126,14 +135,18 @@
     heading.textContent=b.title;heading.lang=b.language;
     document.title=b.title+' · '+t('Biblioteca MIKOS','MIKOS Library');
     $('reader-meta').textContent=editionLabel(e)+' · '+e.edition+' · '+language(b.language);
-    const url=asset(b.id,e.download);
-    // A fixed EPUB is loaded for reading; only a separately authorized adaptable is offered for download.
+    const reflow=e.id==='adaptable'&&e.reader==='reflowable';
+    const url=asset(b.id,reflow?e.web_file:e.download);
+    // Reading and downloading use the same verified reflowable file.
     const download=$('reader-download'),adapt=b.editions.find(x=>x.id==='adaptable');
     download.hidden=!adapt;
-    if(adapt){download.href=releaseAsset(b,adapt);download.download=new URL(download.href).pathname.split('/').pop();}
+    if(adapt){download.href=adapt.reader==='reflowable'?asset(b.id,adapt.web_file):releaseAsset(b,adapt);download.download=new URL(download.href).pathname.split('/').pop();}
     const select=$('chapter-select'),prev=$('chapter-prev'),next=$('chapter-next'),frame=$('reading-frame'),stage=$('reading-stage');
     frame.setAttribute('sandbox','');frame.hidden=true;select.disabled=true;prev.disabled=true;next.disabled=true;
-    const message=$('reader-status');message.textContent=t('Verificando y abriendo el EPUB de página fija…','Verifying and opening the fixed-layout EPUB…');
+    const sizeControls=$('text-size-controls'),smaller=$('text-smaller'),larger=$('text-larger');
+    sizeControls.hidden=!reflow;
+    let textScale=100;
+    const message=$('reader-status');message.textContent=reflow?t('Verificando y abriendo el EPUB adaptable…','Verifying and opening the reflowable EPUB…'):t('Verificando y abriendo el EPUB de página fija…','Verifying and opening the fixed-layout EPUB…');
     let geometry=null;
     function resize(){
       const fit=globalThis.MikosEPUB.fitCanvas(geometry,stage.clientWidth);
@@ -152,8 +165,8 @@
     let opened;
     try{opened=await globalThis.MikosEPUB.open(url,e);}
     catch(error){
-      if(error.integrityVerified===true)message.textContent=t('La edición fija coincide con el registro, pero no pudo abrirse.','The fixed edition matches the register but could not be opened.');
-      else message.textContent=t('No se pudo verificar la edición de página fija.','The fixed-layout edition could not be verified.');
+      if(error.integrityVerified===true)message.textContent=t('El EPUB coincide con el registro, pero no pudo abrirse.','The EPUB matches the register but could not be opened.');
+      else message.textContent=t('No se pudo verificar el EPUB.','The EPUB could not be verified.');
       return;
     }
     opened.pages.forEach((c,i)=>{const o=el('option',null,(i+1)+(c.title?' · '+c.title:''));o.value=String(i);select.append(o);});
@@ -170,12 +183,16 @@
       message.textContent=t('Cargando página…','Loading page…');frame.hidden=true;
       pending=pending.catch(()=>{}).then(async()=>{
         if(current!==seq)return;
-        try{const page=await opened.renderPage(i);if(current!==seq)return;
+        try{const page=await opened.renderPage(i,{textScale});if(current!==seq)return;
           geometry=page.geometry;frame.srcdoc=page.html;frame.hidden=false;resize();
           const warning=geometry&&geometry.status!=='declared'?t(' · Geometría de origen pendiente de revisión.',' · Source geometry pending review.'):'';
           message.textContent=t('Página o capítulo ','Page or chapter ')+(i+1)+' / '+opened.pages.length+warning;
-        }catch{if(current===seq)message.textContent=t('No se pudo mostrar esta página de la edición fija.','This fixed-layout page could not be displayed.');}
+        }catch{if(current===seq)message.textContent=t('No se pudo mostrar esta página del EPUB.','This EPUB page could not be displayed.');}
       });
+    }
+    if(reflow){
+      const adjust=delta=>{textScale=Math.max(80,Math.min(160,textScale+delta));smaller.disabled=textScale===80;larger.disabled=textScale===160;$('text-size-value').textContent=textScale+'%';show(n);};
+      smaller.addEventListener('click',()=>adjust(-10));larger.addEventListener('click',()=>adjust(10));
     }
     prev.addEventListener('click',()=>show(n-1));next.addEventListener('click',()=>show(n+1));select.addEventListener('change',()=>show(Number(select.value)));show(n);
   }
@@ -190,11 +207,13 @@
       for(const b of data.books){if(!validGroup(b)||ids.has(b.id))throw Error('Invalid catalog entry');ids.add(b.id);books.push(b);}
       if(id!==null){
         const match=books.find(b=>b.id===id),requested=params.get('edition');
-        const ed=match?.editions.find(e=>e.id==='fixed');
-        if(ed&&(requested===null||requested==='fixed'))await directReader(match,ed);
+        const fixed=match?.editions.find(e=>e.id==='fixed');
+        const adaptable=match?.editions.find(e=>e.id==='adaptable'&&e.reader==='reflowable');
+        const ed=requested==='adaptable'?adaptable:requested==='fixed'?fixed:requested===null?(adaptable||fixed):null;
+        if(ed)await directReader(match,ed);
         else if(match){
           catalogue([match]);
-          status.textContent=t('La lectura en línea solo está disponible en la edición de página fija.','Online reading is available only in the fixed-layout edition.');
+          status.textContent=t('La lectura en línea no está disponible para esta edición.','Online reading is unavailable for this edition.');
         }else status.textContent=t('Esta edición no está disponible.','This edition is not available.');
       }else catalogue(books);
     }catch{
