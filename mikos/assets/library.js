@@ -220,7 +220,7 @@
       else message.textContent=t('No se pudo verificar el EPUB.','The EPUB could not be verified.');
       return;
     }
-    opened.pages.forEach((c,i)=>{const o=el('option',null,(i+1)+(c.title?' · '+c.title:''));o.value=String(i);select.append(o);});
+    opened.pages.forEach((c,i)=>{const o=el('option',null,(i+1)+(c.spread?t(' · Doble página',' · Two-page spread'):c.title?' · '+c.title:''));o.value=String(i);select.append(o);});
     select.disabled=false;
     let n=Number(params.get('chapter')||0);if(!Number.isSafeInteger(n)||n<0||n>=opened.pages.length)n=0;
     let seq=0, displayed=null, timer;
@@ -270,6 +270,43 @@
         stage.append(candidate);
       });
     }
+    function expandSpread(source){
+      const dialog=el('dialog','spread-dialog');
+      dialog.setAttribute('aria-label',t('Doble página','Two-page spread'));
+      const bar=el('div','spread-bar'), viewport=el('div','spread-viewport');
+      const zoom=el('button','reader-button','2×'),close=el('button','reader-button',t('Cerrar','Close'));
+      const image=source.cloneNode(false);
+      image.draggable=false;
+      zoom.type=close.type='button';
+      viewport.tabIndex=0;
+      viewport.append(image);
+      bar.append(zoom,close);
+      dialog.append(bar,viewport);
+      document.body.append(dialog);
+      let enlarged=false;
+      function fit(){
+        const width=viewport.clientWidth,height=viewport.clientHeight;
+        const scale=Math.min(width/source.naturalWidth,height/source.naturalHeight)*(enlarged?2:1);
+        image.style.width=source.naturalWidth*scale+'px';
+        image.style.height=source.naturalHeight*scale+'px';
+        viewport.scrollLeft=Math.max(0,(viewport.scrollWidth-width)/2);
+        viewport.scrollTop=Math.max(0,(viewport.scrollHeight-height)/2);
+        zoom.textContent=enlarged?t('Ajustar','Fit'):'2×';
+        zoom.setAttribute('aria-label',enlarged?t('Ver imagen completa','Fit image'):t('Ampliar al doble','Zoom to 200%'));
+        image.style.cursor=enlarged?'zoom-out':'zoom-in';
+      }
+      function toggle(){enlarged=!enlarged;fit();}
+      zoom.addEventListener('click',toggle);
+      image.addEventListener('click',toggle);
+      close.addEventListener('click',()=>dialog.close());
+      dialog.addEventListener('close',()=>{
+        window.removeEventListener('resize',fit);
+        dialog.remove();
+      },{once:true});
+      dialog.showModal();
+      window.addEventListener('resize',fit);
+      fit();
+    }
     const canReadDirect=reflow&&typeof opened.directPage==='function';
     let direct=canReadDirect;
     const mode=el('button','reader-button');
@@ -302,7 +339,7 @@
         if(current!==seq)return;
         try{
           let candidate,layout=null;
-          if(direct){
+          if(direct||(canReadDirect&&opened.pages[i].spread)){
             try{candidate=await bounded(opened.directPage(i,{textScale}),8000);}
             catch{
               if(current!==seq)return;
@@ -316,6 +353,11 @@
             candidate=await loadPage(page.html);
             layout=page.geometry;
           }else{
+            if(candidate.spreadView){
+              const {button,label,image}=candidate.spreadView;
+              label.textContent=t('Doble página · Ampliar','Two-page spread · Enlarge');
+              button.addEventListener('click',()=>expandSpread(image));
+            }
             stage.append(candidate);
           }
           if(current!==seq){candidate.remove();return;}
@@ -328,6 +370,7 @@
           geometry=layout;
           frame.hidden=false;
           resize();
+          mode.disabled=!!frame.spreadView;
           displayed=i;
           position(i);
           remember(i);

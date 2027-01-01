@@ -58,3 +58,12 @@
 .library-page .preparing-page{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:75dvh;border:0}
 .library-page #reading-frame.direct-page{overflow:auto;box-sizing:border-box;background:#f6f2e9;color:#182f32;overflow-anchor:none}
 .library-page .text-size-controls{flex-wrap:wrap}
+
+.library-page .reading-stage:not(.fixed-canvas) #reading-frame.spread-page{height:auto;background:#102025;border:0}
+.library-page .spread-dialog{box-sizing:border-box;position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#091315;color:white;overflow:hidden}
+.library-page .spread-dialog[open]{display:flex;flex-direction:column}
+.library-page .spread-dialog::backdrop{background:#091315}
+.library-page .spread-bar{display:flex;justify-content:flex-end;gap:10px;padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px 12px}
+.library-page .spread-bar button{min-width:64px;touch-action:manipulation}
+.library-page .spread-viewport{flex:1;min-height:0;display:flex;overflow:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom)}
+.library-page .spread-viewport img{display:block;flex:none;margin:auto;max-width:none;max-height:none;object-fit:contain}
