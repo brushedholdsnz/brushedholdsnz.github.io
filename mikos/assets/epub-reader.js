@@ -260,6 +260,8 @@
     }
     // Resolve links only inside the already verified book. An illustration
     // may be a manifest image or a separate non-linear XHTML page.
+    // Keep image descriptions available to assistive technology in both views.
+    const captionStyle='figure:has(img,svg) figcaption{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}';
     async function inlineOriginals(doc,body,member){
       const seen=new Set();
       for(const a of elements(body,'a')){
@@ -340,6 +342,9 @@
           'pre{white-space:pre-wrap;overflow-wrap:anywhere}';
         d.head.append(responsive);
       }
+      const captions=d.createElement('style');
+      captions.textContent=captionStyle;
+      d.head.append(captions);
       const csp=d.createElement('meta');csp.httpEquiv='Content-Security-Policy';csp.content=CSP;d.head.prepend(csp);
       const fallback=d.createElement('style');fallback.textContent=geometry?.width?'html{background:white;color:#111}':'html{background:white;color:#111} body{overflow-wrap:break-word} img{max-width:100%;height:auto}';
       d.head.insertBefore(fallback,csp.nextSibling);
@@ -366,7 +371,8 @@
           font-family:Georgia,serif;line-height:1.58;overflow-wrap:anywhere}
         h1,h2,h3{color:#365c43;font-weight:normal;line-height:1.2;margin:.45em 0 .75em}
         h1{font-size:1.72em}h2{font-size:1.35em}p{margin:0 0 .85em}
-        figure{margin:1em 0}figcaption,small{font: .9em/1.45 sans-serif}
+        figure{margin:1em 0}small{font: .9em/1.45 sans-serif}
+        ${captionStyle}
         img{display:block;max-width:100%;height:auto;margin:0 auto;object-fit:contain}
         table,pre{display:block;overflow:auto}ol,ul{padding-left:1.5em}
         li{margin-bottom:.55em}blockquote{margin:1em}`;
