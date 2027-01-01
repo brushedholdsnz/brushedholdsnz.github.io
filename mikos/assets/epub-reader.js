@@ -156,6 +156,38 @@
     try{return await parseVerified(bytes);}
     catch(error){error.integrityVerified=true;throw error;}
   }
+  // The web reader already presents the illustrations. Suppress only the
+  // standalone EPUB navigation prompt, never prose, image data or alt text.
+  function originalPagePrompt(value){
+    return /^ver p[aá]gina ilustrada original[.…)»›→↗:]*$/i.test(
+      value.normalize('NFC').replace(/[\u200b\u00ad]/g,'').replace(/\s+/g,' ').trim().replace(/\s+([.…)»›→↗:])/g,'$1')
+    );
+  }
+  function cleanPagePrompts(body){
+    const labels=new Set(['a','p','span','div','summary','figcaption','small','strong','em','button','li']);
+    function visit(parent){
+      for(const node of Array.from(parent.childNodes)){
+        if(node.nodeType===3){
+          if(originalPagePrompt(node.nodeValue))node.remove();
+          continue;
+        }
+        if(node.nodeType!==1)continue;
+        const tag=node.localName.toLowerCase();
+        if(['script','style','svg','math','pre','code','img','image'].includes(tag))continue;
+        if(labels.has(tag)&&originalPagePrompt(node.textContent)){
+          if(tag==='summary'&&parent.localName==='details'){
+            parent.replaceWith(...Array.from(parent.childNodes));
+          }
+          if(!node.querySelector('img,image,svg,picture,math')){
+            node.remove();
+            continue;
+          }
+        }
+        visit(node);
+      }
+    }
+    visit(body);
+  }
   async function parseVerified(bytes){
     const z=zip(bytes);
     if((await z.text('mimetype'))!=='application/epub+zip')bad();
@@ -189,7 +221,7 @@
       try{const d=new DOMParser().parseFromString(await z.text(nav.file),'text/html'),labels=new Map();
         for(const a of elements(d,'a')){
           const h=a.getAttribute('href'),title=a.textContent.trim();
-          if(h&&title){try{const p=path(nav.file,h);if(!labels.has(p))labels.set(p,title);}catch{}}
+          if(h&&title&&!originalPagePrompt(title)){try{const p=path(nav.file,h);if(!labels.has(p))labels.set(p,title);}catch{}}
         }
         for(const p of pages)p.title=labels.get(p.file)||'';
       }catch{}
@@ -226,12 +258,51 @@
       }
       return text;
     }
+    // Resolve links only inside the already verified book. An illustration
+    // may be a manifest image or a separate non-linear XHTML page.
+    async function inlineOriginals(doc,body,member){
+      const seen=new Set();
+      for(const a of elements(body,'a')){
+        if(!originalPagePrompt(a.textContent)||elements(a,'img').length||elements(a,'image').length)continue;
+        const href=a.getAttribute('href');
+        if(!href||href.startsWith('#'))continue;
+        try{
+          const target=path(member,href),entry=byPath.get(target);
+          if(!entry||target===member)continue;
+          let file=target,alt='';
+          if(htmlType.has(entry.type)){
+            const source=xml((await z.text(target)).replace(/<!DOCTYPE\s+html\s*>/i,''));
+            const content=first(source,'body');
+            if(!content)continue;
+            const matches=[...elements(content,'img'),...elements(content,'image')];
+            if(matches.length!==1)continue;
+            const image=matches[0];
+            file=path(target,image.getAttribute('src')||image.getAttribute('href')||image.getAttribute('xlink:href'));
+            alt=image.getAttribute('alt')||image.getAttribute('aria-label')||'';
+          }
+          if(!raster.get(byPath.get(file)?.type)?.startsWith('image/')||seen.has(file))continue;
+          const existing=[...elements(body,'img'),...elements(body,'image')].some(img=>{
+            try{return path(member,img.getAttribute('src')||img.getAttribute('href')||img.getAttribute('xlink:href'))===file;}
+            catch{return false;}
+          });
+          if(existing)continue;
+          const img=doc.createElementNS('http://www.w3.org/1999/xhtml','img');
+          const ref='../'.repeat(member.split('/').length-1)+file.split('/').map(encodeURIComponent).join('/');
+          img.setAttribute('src',ref);
+          img.setAttribute('alt',alt||'');
+          a.replaceWith(img);
+          seen.add(file);
+        }catch{/* A missing optional companion must not block the text. */}
+      }
+      cleanPagePrompts(body);
+    }
     async function renderPage(index,options={}){
       if(!Number.isInteger(index)||index<0||index>=pages.length)bad();
       // Retain only this page's resource cache, bounding long-book memory.
       cache.clear();
       const member=pages[index].file;
       const d=new DOMParser().parseFromString(await z.text(member),'text/html');
+      await inlineOriginals(d,d.body,member);
       d.querySelectorAll('script,iframe,frame,frameset,object,embed,base,form,input,select,button,textarea,video,audio,source,track,portal,animate,set,animateTransform,animateMotion,foreignObject,meta[http-equiv],meta[name="referrer"]').forEach(x=>x.remove());
       for(const link of [...d.querySelectorAll('link')]){
         if((link.getAttribute('rel')||'').toLowerCase()==='stylesheet'){
@@ -282,6 +353,7 @@
       const doc=xml((await z.text(member)).replace(/<!DOCTYPE\s+html\s*>/i,''));
       const body=first(doc,'body');
       if(!body)bad();
+      await inlineOriginals(doc,body,member);
       const host=document.createElement('article');
       host.className='direct-page';
       host.tabIndex=0;
