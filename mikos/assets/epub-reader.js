@@ -437,7 +437,7 @@
           .right img{transform:translateX(-50%)}
           .book:after{content:"";position:absolute;inset:0 47%;pointer-events:none;
             background:linear-gradient(90deg,transparent,#180f0826 48%,#180f0840 50%,#fff1 53%,transparent)}
-          button span{display:block;padding:11px;font:600 14px/1.4 system-ui,sans-serif}`;
+          button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`;
         host.spreadView={button,label,image:illustration};
       }
       return host;
