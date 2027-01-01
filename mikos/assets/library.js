@@ -387,7 +387,8 @@
       })]);}finally{clearTimeout(timer);}
     }
     let displayedEnd=null,pending=Promise.resolve();
-    function show(i,backward=false){
+    function followLink(to){show(to,false,true);}
+    function show(i,backward=false,fromLink=false){
       if(!Number.isInteger(i)||i<0||i>=opened.pages.length)return;
       const current=++seq;
       cancelLoad?.();
@@ -401,7 +402,7 @@
         try{
           let candidate,layout=null;
           if(canReadDirect){
-            try{candidate=await bounded(opened.directPage(i,{textScale}),8000);}
+            try{candidate=await bounded(opened.directPage(i,{textScale,onNavigate:followLink}),8000);}
             catch{
               if(current!==seq)return;
               // Preserve original layout for unsupported EPUB markup.
@@ -414,7 +415,7 @@
             const j=i+(backward?-1:1);
             if(j>0&&j<opened.pages.length&&!opened.pages[j].spread){
               let other;
-              try{other=await bounded(opened.directPage(j,{textScale}),8000);}catch{/* Leave it for the next turn. */}
+              try{other=await bounded(opened.directPage(j,{textScale,onNavigate:followLink}),8000);}catch{/* Leave it for the next turn. */}
               if(current!==seq)return;
               if(other&&!other.spreadView){
                 const book=el('div','direct-page facing');
@@ -459,6 +460,11 @@
           displayed=i;displayedEnd=last;
           markChoice();
           position(i,last);
+          if(fromLink){
+            frame.tabIndex=-1;
+            frame.focus({preventScroll:true});
+            frame.scrollIntoView({block:'nearest'});
+          }
           if(i===0)remember();
           const warning=geometry&&geometry.status!=='declared'?t(' · Geometría de origen pendiente de revisión.',' · Source geometry pending review.'):'';
           message.textContent=(frame.spreadView?t('Doble página · ','Two-page spread · '):t('Página o capítulo ','Page or chapter '))+(i+1)+(last>i?'–'+(last+1):'')+' / '+opened.pages.length+warning;
@@ -505,3 +511,4 @@
     }
   })();
 })();
+

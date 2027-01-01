@@ -153,7 +153,7 @@
   const CSP="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; object-src 'none'; frame-src 'none'; media-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'";
   async function openBytes(bytes,expect){
     if(bytes.length!==expect.bytes||await sha256(bytes)!==expect.sha256)bad();
-    try{return await parseVerified(bytes);}
+    try{return await parseVerified(bytes,expect.sha256);}
     catch(error){error.integrityVerified=true;throw error;}
   }
   // The web reader already presents the illustrations. Suppress only the
@@ -188,7 +188,101 @@
     }
     visit(body);
   }
-  async function parseVerified(bytes){
+  // Reviewed facsimiles and flattened index pages belong to these exact editions.
+  const editions = {
+    "82231b3835020bb40478b0c68bdb4f8ad696de2d01c36b091c8d796f9ef04764": {
+      "family": "EPUB/p039.xhtml",
+      "images": {
+        "EPUB/img/page-002.jpg": "Guarda verde oscuro con líneas doradas que ondulan de lado a lado.",
+        "EPUB/img/page-006.jpg": "Sofía se agacha junto a unas piedras y una margarita blanca.",
+        "EPUB/img/page-008.jpg": "Bajo una enorme margarita, Sofía se encuentra frente a un erizo.",
+        "EPUB/img/page-010.jpg": "Sofía se inclina hacia una luz dorada entre las raíces de un árbol.",
+        "EPUB/img/page-012.jpg": "Sofía y una luz dorada se asoman desde orillas opuestas del agua.",
+        "EPUB/img/page-014.jpg": "Sofía trepa por un tronco junto a un caracol.",
+        "EPUB/img/page-018.jpg": "Dos luces brillan entre las raíces mientras Sofía observa el sendero.",
+        "EPUB/img/page-020.jpg": "Sofía se sienta con las rodillas recogidas al pie de un árbol bajo la lluvia.",
+        "EPUB/img/page-021.jpg": "La lluvia cae sobre un claro con charcos, flores y un hongo.",
+        "EPUB/img/page-022.jpg": "Sofía observa un pequeño destello blanco junto a una hoja caída.",
+        "EPUB/img/page-024.jpg": "Desde debajo de un hongo, Sofía mira una luz cobijada por una hoja.",
+        "EPUB/img/page-026.jpg": "Sofía levanta una hoja grande y descubre un resplandor debajo.",
+        "EPUB/img/page-028.jpg": "Sofía avanza con los brazos abiertos por un tronco caído.",
+        "EPUB/img/page-030.jpg": "Sofía acerca la mano a un punto luminoso al pie de un árbol.",
+        "EPUB/img/page-032.jpg": "En casa, Sofía dibuja en un cuaderno abierto junto a la ventana.",
+        "EPUB/img/page-036.jpg": "Página de descanso color crema.",
+        "EPUB/img/page-037.jpg": "Guarda verde con finas líneas onduladas."
+      }
+    },
+    "e06754a07d3e48561b5bd171530af34e2bc8fdd912249ace7788f6db36542644": {
+      "family": "EPUB/p054.xhtml",
+      "images": {
+        "EPUB/img/page-002.jpg": "Guarda verde con finas líneas onduladas.",
+        "EPUB/img/page-007.jpg": "Con su mochila a la espalda, Sofía despliega un mapa junto a las raíces de un árbol.",
+        "EPUB/img/page-014.jpg": "Sofía estudia un mapa en una biblioteca circular construida dentro de un árbol.",
+        "EPUB/img/page-016.jpg": "Entre pequeñas casas, Sofía observa una maceta junto a una ardilla y un robot.",
+        "EPUB/img/page-021.jpg": "Sofía mira un hilo dorado que se curva junto a una puerta azul entre las raíces.",
+        "EPUB/img/page-026.jpg": "Una tortuga y Sofía se miran junto a una pasarela sobre el arroyo.",
+        "EPUB/img/page-028.jpg": "Un puente de madera cruza el arroyo cerca de una casa entre raíces.",
+        "EPUB/img/page-029.jpg": "Senderos sinuosos unen las casas de una aldea en una ladera verde.",
+        "EPUB/img/page-030.jpg": "Varios conejos y una ardilla se reúnen junto al agua.",
+        "EPUB/img/page-035.jpg": "Un castor con delantal trabaja frente a un banco de herramientas.",
+        "EPUB/img/page-040.jpg": "De noche, Sofía lee en la cama a la luz de una lámpara.",
+        "EPUB/img/page-043.jpg": "Sofía estudia un mapa junto a un puente de madera y una tortuga.",
+        "EPUB/img/page-046.jpg": "Sofía abre un cuaderno en un banco junto a una ardilla.",
+        "EPUB/img/page-051.jpg": "Página de descanso color crema.",
+        "EPUB/img/page-052.jpg": "Guarda verde oscuro con líneas doradas onduladas."
+      }
+    },
+    "a16eddcd9e8d47a139ccb727448fbc15dde712055f428ebe7c9b2e170d16934b": {
+      "family": "EPUB/p075.xhtml",
+      "images": {
+        "EPUB/img/page-002.jpg": "Guarda azul oscuro.",
+        "EPUB/img/page-034.jpg": "Una joven con mochila cruza una azotea mojada, con la ciudad al fondo.",
+        "EPUB/img/page-035.jpg": "El cielo se refleja en los charcos junto a un largo muro iluminado.",
+        "EPUB/img/page-072.jpg": "Una línea dorada une puntos sobre una cuadrícula azul ondulada.",
+        "EPUB/img/page-073.jpg": "Guarda azul oscuro."
+      }
+    },
+    "10a32ac46ae44986d9d1ed24db1db4d74a1ff0ab8f89ca6a97c0412586af71b0": {
+      "family": "EPUB/p031.xhtml",
+      "images": {
+        "EPUB/img/page-002.jpg": "Portadilla azul oscuro con letras blancas y un recuadro de líneas finas.",
+        "EPUB/img/page-003.jpg": "Tres estudiantes construyen una maqueta de cartón sobre una mesa llena de materiales.",
+        "EPUB/img/page-004.jpg": "Índice en dos columnas con números de capítulo en naranja.",
+        "EPUB/img/page-006.jpg": "Un cuaderno con bocetos da paso a una conversación en el aula y el pasillo.",
+        "EPUB/img/page-007.jpg": "Tres estudiantes prueban la distribución de edificios y caminos sobre una mesa.",
+        "EPUB/img/page-008.jpg": "Sofía consulta una pantalla con varias propuestas y conversa con sus compañeros.",
+        "EPUB/img/page-009.jpg": "El equipo examina un plano junto a la maqueta y discute cómo organizar el trabajo.",
+        "EPUB/img/page-010.jpg": "Sofía observa una pantalla y recorre un pasillo iluminado.",
+        "EPUB/img/page-011.jpg": "Sofía se detiene con un libro en la mano ante una habitación iluminada.",
+        "EPUB/img/page-012.jpg": "Al otro lado de la abertura, una mujer trabaja de noche en una mesa junto a la ventana.",
+        "EPUB/img/page-013.png": "Los compañeros conversan alrededor de la mesa y guardan materiales en una caja.",
+        "EPUB/img/page-014.jpg": "Sofía consulta una tableta y selecciona una opción en la pantalla.",
+        "EPUB/img/page-015.jpg": "Dos compañeros conversan frente a una pequeña estructura de madera.",
+        "EPUB/img/page-016.png": "El equipo señala espacios libres entre las piezas de la maqueta.",
+        "EPUB/img/page-019.jpg": "Los estudiantes recorren una exposición de maquetas entre otros visitantes.",
+        "EPUB/img/page-020.jpg": "Varias manos examinan una estructura de cartón y una pequeña pieza suelta.",
+        "EPUB/img/page-021.jpg": "Los visitantes se inclinan sobre la maqueta y cambian las piezas de lugar.",
+        "EPUB/img/page-024.jpg": "Los estudiantes observan la presentación de los resultados entre el público.",
+        "EPUB/img/page-025.jpg": "El equipo recoge la maqueta y guarda las piezas en una caja.",
+        "EPUB/img/page-026.jpg": "Una mujer y los estudiantes se reúnen alrededor de varios planos en una biblioteca.",
+        "EPUB/img/page-030.jpg": "Contraportada de fondo verde oscuro con texto blanco en la parte superior."
+      }
+    }
+  };
+  function destination(pages,member,href){
+    try{
+      const file=path(member,href);
+      return pages.findIndex(page=>page.file===file);
+    }catch{return -1;}
+  }
+  function indexActions(offset,start){
+    const family=['Índice de familia',start],back=['Anterior',start+offset-1],
+          next=['Siguiente',start+offset+1],read=['Continuar al libro',0];
+    return [[['Ver catálogo de la colección',start+1],read],
+            [family,next],[family,next,back],[family,back,read]][offset];
+  }
+  async function parseVerified(bytes,digest){
+    const edition=editions[digest];
     const z=zip(bytes);
     if((await z.text('mimetype'))!=='application/epub+zip')bad();
     const container=xml(await z.text('META-INF/container.xml'));
@@ -297,6 +391,11 @@
         }catch{/* A missing optional companion must not block the text. */}
       }
       cleanPagePrompts(body);
+      if(edition)for(const img of elements(body,'img')){
+        if(!img.getAttribute('alt')?.startsWith('Facsímil'))continue;
+        const description=edition.images[path(member,img.getAttribute('src'))];
+        if(description)img.setAttribute('alt',description);
+      }
     }
     async function renderPage(index,options={}){
       if(!Number.isInteger(index)||index<0||index>=pages.length)bad();
@@ -352,7 +451,7 @@
     }
     // Rebuild semantic content only. Never attach publisher markup, attributes
     // or CSS to the host page. Images still come from the verified archive.
-    async function directPage(index,{textScale=100}={}){
+    async function directPage(index,{textScale=100,onNavigate}={}){
       if(fixed||!Number.isInteger(index)||!pages[index])bad();
       const member=pages[index].file;
       const doc=xml((await z.text(member)).replace(/<!DOCTYPE\s+html\s*>/i,''));
@@ -371,6 +470,9 @@
           font-family:Georgia,serif;line-height:1.58;overflow-wrap:anywhere}
         h1,h2,h3{color:#365c43;font-weight:normal;line-height:1.2;margin:.45em 0 .75em}
         h1{font-size:1.72em}h2{font-size:1.35em}p{margin:0 0 .85em}
+        button.jump{font:inherit;color:#174f48;background:white;text-decoration:underline;
+          text-align:left;border:0;padding:.35em;cursor:pointer;overflow-wrap:anywhere}
+        button.jump:focus-visible{outline:3px solid #174f48}
         figure{margin:1em 0}small{font: .9em/1.45 sans-serif}
         ${captionStyle}
         img{display:block;max-width:100%;height:auto;margin:0 auto;object-fit:contain}
@@ -382,9 +484,30 @@
       const tags=new Set('section div span h1 h2 h3 h4 h5 h6 p strong b em i u s small sup sub br hr ol ul li dl dt dd blockquote figure figcaption table thead tbody tr th td caption pre code ruby rt rp'.split(' '));
       const skip=new Set('script style template noscript iframe object embed audio video form link meta'.split(' '));
       let images=0,illustration,marked=pages[index].spread;
+      const start=edition?pages.findIndex(page=>page.file===edition.family):-1;
+      const actions=start>=0&&onNavigate?indexActions(index-start,start):null;
+      function jump(to){
+        const control=document.createElement('button');
+        control.className='jump';
+        control.type='button';
+        control.addEventListener('click',event=>{
+          event.stopPropagation();
+          onNavigate(to);
+        });
+        return control;
+      }
       async function copy(source,target){
         for(const child of source.childNodes){
-          if(child.nodeType===3){target.append(child.nodeValue);continue;}
+          if(child.nodeType===3){
+            let value=child.nodeValue;
+            if(actions){
+              const suffix=actions.map(([label])=>label).join(' ');
+              const normalized=value.replace(/[·\s]+/g,' ').trim();
+              if(normalized.endsWith(suffix))value=value.slice(0,value.lastIndexOf(actions[0][0]));
+            }
+            target.append(value);
+            continue;
+          }
           if(child.nodeType!==1)continue;
           const tag=child.localName.toLowerCase();
           if(skip.has(tag))continue;
@@ -402,6 +525,15 @@
             images++;
             continue;
           }
+          if(tag==='a'&&onNavigate){
+            const to=destination(pages,member,child.getAttribute('href'));
+            if(to>=0){
+              const control=jump(to);
+              control.textContent=child.textContent.trim()||pages[to].title||String(to+1);
+              target.append(control);
+              continue;
+            }
+          }
           if(!tags.has(tag)){await copy(child,target);continue;}
           const node=document.createElement(tag);
           target.append(node);
@@ -410,6 +542,11 @@
       }
       cache.clear();
       await copy(body,article);
+      if(actions)for(const [label,to] of actions){
+        const control=jump(to);
+        control.textContent=label;
+        article.append(control);
+      }
       if(!images&&!article.textContent.trim())bad();
       if(images===1&&(!article.textContent.trim()||/^(?:mikos|(?:ilustración |página )?doble(?: central| página| continua)?|double spread|centerfold)$/i.test(article.textContent.trim()))&&
          (marked||illustration.naturalWidth>=1.25*illustration.naturalHeight)){
@@ -455,3 +592,4 @@
   if(typeof module==='object'&&module.exports)module.exports=api;
   else globalThis.MikosEPUB=api;
 })();
+
