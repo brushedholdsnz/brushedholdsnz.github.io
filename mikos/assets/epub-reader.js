@@ -212,7 +212,7 @@
       // Skip supplemental spine items in the reflowable reading sequence.
       if(!fixed && item.getAttribute('linear')==='no')continue;
       const m=byId.get(item.getAttribute('idref'));if(!m||!htmlType.has(m.type))bad();
-      const spread=/(?:^|[\/_.-])(?:doble|spread)(?:[\/_.-]|$)/i.test(m.file)||m.id==='doble-continua';
+      const spread=/(?:^|[\/_.-])(?:dob|doble|spread|panorama)(?:[\/_.-]|$)/i.test(m.file)||m.id==='doble-continua';
       pages.push({file:m.file,title:'',spread});
     }
     if(!pages.length||pages.length>2000)bad();
@@ -375,7 +375,7 @@
       root.append(style,article);
       const tags=new Set('section div span h1 h2 h3 h4 h5 h6 p strong b em i u s small sup sub br hr ol ul li dl dt dd blockquote figure figcaption table thead tbody tr th td caption pre code ruby rt rp'.split(' '));
       const skip=new Set('script style template noscript iframe object embed audio video form link meta'.split(' '));
-      let images=0,illustration;
+      let images=0,illustration,marked=pages[index].spread;
       async function copy(source,target){
         for(const child of source.childNodes){
           if(child.nodeType===3){target.append(child.nodeValue);continue;}
@@ -384,6 +384,7 @@
           if(skip.has(tag))continue;
           if(tag==='img'||tag==='image'){
             const ref=child.getAttribute('src')||child.getAttribute('href')||child.getAttribute('xlink:href');
+            marked ||= /(?:^|[\/_.-])(?:dob|doble|spread|panorama)(?:[\/_.-]|$)/i.test(ref);
             const img=document.createElement('img');
             img.alt=child.getAttribute('alt')||'';
             const src=await resource(member,ref,'image');
@@ -404,20 +405,38 @@
       cache.clear();
       await copy(body,article);
       if(!images&&!article.textContent.trim())bad();
-      if(images===1&&!article.textContent.trim()&&
-         (pages[index].spread||illustration.naturalWidth>=1.45*illustration.naturalHeight)){
+      if(images===1&&(!article.textContent.trim()||/^mikos$/i.test(article.textContent.trim()))&&
+         (marked||illustration.naturalWidth>=1.25*illustration.naturalHeight)){
         host.className='direct-page spread-page';
         host.tabIndex=-1;
         const button=document.createElement('button');
         button.type='button';
         const label=document.createElement('span');
-        button.append(illustration,label);
+        pages[index].spread=true;
+        const book=document.createElement('div');
+        book.className='book';
+        book.style.maxWidth=(80*illustration.naturalWidth/illustration.naturalHeight)+'dvh';
+        for(const side of ['left','right']){
+          const leaf=document.createElement('div');
+          leaf.className=side;
+          const img=side==='left'?illustration:illustration.cloneNode(false);
+          if(side==='right'){img.alt='';img.setAttribute('aria-hidden','true');}
+          img.draggable=false;
+          leaf.append(img);
+          book.append(leaf);
+        }
+        button.append(book,label);
         article.replaceChildren(button);
         style.textContent+=`
           article{max-width:none;padding:0;margin:0}
           button{display:block;width:100%;padding:0;border:0;cursor:zoom-in;background:#102025;color:white}
           button:focus-visible{outline:3px solid #14d8c3;outline-offset:-4px}
-          button img{width:100%;max-height:80vh;max-height:80dvh;object-fit:contain}
+           .book{display:grid;grid-template-columns:1fr 1fr;margin:auto;position:relative}
+          .book div{min-width:0;overflow:hidden}
+          .book img{width:200%;max-width:none;height:auto}
+          .right img{transform:translateX(-50%)}
+          .book:after{content:"";position:absolute;inset:0 47%;pointer-events:none;
+            background:linear-gradient(90deg,transparent,#180f0826 48%,#180f0840 50%,#fff1 53%,transparent)}
           button span{display:block;padding:11px;font:600 14px/1.4 system-ui,sans-serif}`;
         host.spreadView={button,label,image:illustration};
       }

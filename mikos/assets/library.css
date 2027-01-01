@@ -57,7 +57,6 @@
 
 .library-page .preparing-page{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:75dvh;border:0}
 .library-page #reading-frame.direct-page{overflow:auto;box-sizing:border-box;background:#f6f2e9;color:#182f32;overflow-anchor:none}
-.library-page .text-size-controls{flex-wrap:wrap}
 
 .library-page .reading-stage:not(.fixed-canvas) #reading-frame.spread-page{height:auto;background:#102025;border:0}
 .library-page .spread-dialog{box-sizing:border-box;position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#091315;color:white;overflow:hidden}
@@ -72,3 +71,11 @@
 .library-page .turn-edge{position:absolute;z-index:1;top:50%;transform:translateY(-50%);padding:0;width:36px;height:52px;border:0;border-radius:10px;background:#102025d9;color:white;font:32px/1 sans-serif;cursor:pointer;touch-action:manipulation}
 .library-page .turn-left{left:0}
 .library-page .turn-right{right:0}
+
+.library-page #reading-frame.facing{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+.library-page #reading-frame.facing>.direct-page{min-width:0;min-height:100%;box-sizing:border-box}
+.library-page #reading-frame.facing>.direct-page+article{border-left:1px solid #c7bfaf;box-shadow:inset 7px 0 10px -9px #584738}
+.library-page .reading-views{display:flex;flex-wrap:wrap;gap:6px;margin:1rem 0}
+.library-page .reading-views button{flex:1 1 120px;min-height:44px;padding:8px;background:#fff;color:#203b46;border:1px solid #203b46}
+.library-page .reading-views button[aria-pressed=true]{background:#203b46;color:white;box-shadow:inset 0 -4px #14d8c3}
+.library-page .text-size-controls{flex-wrap:wrap}

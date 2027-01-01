@@ -222,16 +222,17 @@
     }
     opened.pages.forEach((c,i)=>{const o=el('option',null,(i+1)+(c.spread?t(' · Doble página',' · Two-page spread'):c.title?' · '+c.title:''));o.value=String(i);select.append(o);});
     select.disabled=false;
-    let n=Number(params.get('chapter')||0);if(!Number.isSafeInteger(n)||n<0||n>=opened.pages.length)n=0;
+    let n=0;
+    window.addEventListener('pageshow',event=>{if(event.persisted)show(0);});
     let seq=0, displayed=null, timer;
-    function position(i){
-      n=i;
+    function position(i,last=i){
+      n=i;end=last;
       select.value=String(i);
       prev.disabled=i===0;
-      next.disabled=i===opened.pages.length-1;
+      next.disabled=last===opened.pages.length-1;
     }
-    function remember(i){
-      const query='?'+new URLSearchParams({book:b.id,edition:e.id,chapter:String(i)});
+    function remember(){
+      const query='?'+new URLSearchParams({book:b.id,edition:e.id});
       const languageLink=document.querySelector('.language');
       if(languageLink)languageLink.href=languageLink.href.split('?')[0]+query;
       // History writes are optional and may be throttled during rapid taps.
@@ -323,10 +324,10 @@
       const x=(event.clientX-bounds.left)/bounds.width;
       if(x<0||x>1)return;
       if(frame.spreadView&&x>=0.25&&x<=0.75){expandSpread(frame.spreadView.image);return;}
-      show(n+(x<0.5?-1:1));
+      turn(x<0.5?-1:1);
     }
     stage.addEventListener('click',event=>{
-      if(event.target===frame&&!frame.spreadView)pageTap(event);
+      if((event.target===frame||frame.classList.contains('facing'))&&!frame.spreadView)pageTap(event);
     });
     // Original-layout documents are sandboxed. Host controls sit at the margins.
     const edgeButtons=[-1,1].map(step=>{
@@ -334,12 +335,41 @@
       edge.type='button';
       edge.hidden=true;
       edge.setAttribute('aria-label',step<0?t('Anterior','Previous'):t('Siguiente','Next'));
-      edge.addEventListener('click',()=>show(n+step));
+      edge.addEventListener('click',()=>turn(step));
       stage.append(edge);
       return edge;
     });
     const canReadDirect=reflow&&typeof opened.directPage==='function';
-    let direct=canReadDirect;
+    let direct=canReadDirect, paired=false, end=n;
+    const views=el('div','reading-views');
+    views.setAttribute('role','group');
+    views.setAttribute('aria-label',t('Vista de lectura','Reading view'));
+    const choices=[t('Página sencilla','Single page'),t('Doble página','Facing pages')].map((label,index)=>{
+      const button=el('button','reader-button',label);
+      button.type='button';
+      button.addEventListener('click',()=>{
+        paired=index===1;
+        direct=true;
+        labelMode();
+        markChoice();
+        show(n);
+      });
+      views.append(button);
+      return button;
+    });
+    function markChoice(){
+      choices.forEach((button,k)=>button.setAttribute('aria-pressed',String(direct&&paired===!!k)));
+    }
+    const previousStart=new Map();
+    function turn(step){
+      if(step>0)show(end+1);
+      else if(direct&&paired&&previousStart.has(n))show(previousStart.get(n));
+      else show(n-1,true);
+    }
+    if(canReadDirect){
+      markChoice();
+      $('reader-toolbar').before(views);
+    }
     const mode=el('button','reader-button');
     function labelMode(){
       mode.textContent=direct?t('Ver diseño original','View original layout'):t('Lectura simple','Simple reading');
@@ -348,7 +378,7 @@
       mode.type='button';
       labelMode();
       sizeControls.append(mode);
-      mode.addEventListener('click',()=>{direct=!direct;labelMode();show(n);});
+      mode.addEventListener('click',()=>{direct=!direct;markChoice();labelMode();show(n);});
     }
     async function bounded(work,ms){
       let timer;
@@ -356,12 +386,12 @@
         timer=setTimeout(()=>reject(new Error('Page timeout')),ms);
       })]);}finally{clearTimeout(timer);}
     }
-    let pending=Promise.resolve();
-    function show(i){
+    let displayedEnd=null,pending=Promise.resolve();
+    function show(i,backward=false){
       if(!Number.isInteger(i)||i<0||i>=opened.pages.length)return;
       const current=++seq;
       cancelLoad?.();
-      n=i;
+      n=end=i;
       if(displayed!==null)select.value=String(displayed);
       prev.disabled=i===0;
       next.disabled=i===opened.pages.length-1;
@@ -370,7 +400,7 @@
         if(current!==seq)return;
         try{
           let candidate,layout=null;
-          if(direct||(canReadDirect&&opened.pages[i].spread)){
+          if(canReadDirect){
             try{candidate=await bounded(opened.directPage(i,{textScale}),8000);}
             catch{
               if(current!==seq)return;
@@ -378,6 +408,22 @@
             }
           }
           if(current!==seq)return;
+          let last=i;
+          if(candidate&&!candidate.spreadView&&!direct)candidate=null;
+          if(candidate&&!candidate.spreadView&&paired&&i>0){
+            const j=i+(backward?-1:1);
+            if(j>0&&j<opened.pages.length&&!opened.pages[j].spread){
+              let other;
+              try{other=await bounded(opened.directPage(j,{textScale}),8000);}catch{/* Leave it for the next turn. */}
+              if(current!==seq)return;
+              if(other&&!other.spreadView){
+                const book=el('div','direct-page facing');
+                book.append(...(backward?[other,candidate]:[candidate,other]));
+                candidate=book;
+                last=Math.max(i,j);i=Math.min(i,j);
+              }
+            }
+          }
           if(!candidate){
             const page=await bounded(opened.renderPage(i,{textScale}),12000);
             if(current!==seq)return;
@@ -409,14 +455,16 @@
           edgeButtons[0].hidden=!embedded||i===0;
           edgeButtons[1].hidden=!embedded||i===opened.pages.length-1;
           mode.disabled=!!frame.spreadView;
-          displayed=i;
-          position(i);
-          remember(i);
+          if(direct&&paired)previousStart.set(last+1,i);
+          displayed=i;displayedEnd=last;
+          markChoice();
+          position(i,last);
+          if(i===0)remember();
           const warning=geometry&&geometry.status!=='declared'?t(' · Geometría de origen pendiente de revisión.',' · Source geometry pending review.'):'';
-          message.textContent=t('Página o capítulo ','Page or chapter ')+(i+1)+' / '+opened.pages.length+warning;
+          message.textContent=(frame.spreadView?t('Doble página · ','Two-page spread · '):t('Página o capítulo ','Page or chapter '))+(i+1)+(last>i?'–'+(last+1):'')+' / '+opened.pages.length+warning;
         }catch{
           if(current!==seq)return;
-          if(displayed!==null)position(displayed);
+          if(displayed!==null)position(displayed,displayedEnd);
           message.textContent=t('No se pudo mostrar la página ','Could not display page ')+(i+1)+'. ';
           const retry=el('button','reader-button',t('Reintentar','Retry'));
           retry.type='button';
@@ -429,7 +477,7 @@
       const adjust=delta=>{textScale=Math.max(80,Math.min(160,textScale+delta));smaller.disabled=textScale===80;larger.disabled=textScale===160;$('text-size-value').textContent=textScale+'%';show(n);};
       smaller.addEventListener('click',()=>adjust(-10));larger.addEventListener('click',()=>adjust(10));
     }
-    prev.addEventListener('click',()=>show(n-1));next.addEventListener('click',()=>show(n+1));select.addEventListener('change',()=>show(Number(select.value)));show(n);
+    prev.addEventListener('click',()=>turn(-1));next.addEventListener('click',()=>turn(1));select.addEventListener('change',()=>show(Number(select.value)));show(n);
   }
   (async()=>{
     try{
