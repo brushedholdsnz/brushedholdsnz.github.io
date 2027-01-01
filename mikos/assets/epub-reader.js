@@ -405,7 +405,7 @@
       cache.clear();
       await copy(body,article);
       if(!images&&!article.textContent.trim())bad();
-      if(images===1&&(!article.textContent.trim()||/^mikos$/i.test(article.textContent.trim()))&&
+      if(images===1&&(!article.textContent.trim()||/^(?:mikos|(?:ilustración |página )?doble(?: central| página| continua)?|double spread|centerfold)$/i.test(article.textContent.trim()))&&
          (marked||illustration.naturalWidth>=1.25*illustration.naturalHeight)){
         host.className='direct-page spread-page';
         host.tabIndex=-1;
