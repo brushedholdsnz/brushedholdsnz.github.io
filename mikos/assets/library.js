@@ -307,6 +307,37 @@
       window.addEventListener('resize',fit);
       fit();
     }
+    // Use one click event for mouse and touch. Keep drags and text selection independent.
+    let press=null;
+    stage.addEventListener('pointerdown',event=>{
+      press={x:event.clientX,y:event.clientY,top:frame.scrollTop,time:event.timeStamp};
+    },true);
+    function pageTap(event){
+      if(event.detail===0||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+      const start=press;
+      press=null;
+      if(start&&(Math.hypot(event.clientX-start.x,event.clientY-start.y)>10||
+         event.timeStamp-start.time>500||frame.scrollTop!==start.top))return;
+      if(window.getSelection()?.isCollapsed===false)return;
+      const bounds=frame.getBoundingClientRect();
+      const x=(event.clientX-bounds.left)/bounds.width;
+      if(x<0||x>1)return;
+      if(frame.spreadView&&x>=0.25&&x<=0.75){expandSpread(frame.spreadView.image);return;}
+      show(n+(x<0.5?-1:1));
+    }
+    stage.addEventListener('click',event=>{
+      if(event.target===frame&&!frame.spreadView)pageTap(event);
+    });
+    // Original-layout documents are sandboxed. Host controls sit at the margins.
+    const edgeButtons=[-1,1].map(step=>{
+      const edge=el('button','turn-edge '+(step<0?'turn-left':'turn-right'),step<0?'‹':'›');
+      edge.type='button';
+      edge.hidden=true;
+      edge.setAttribute('aria-label',step<0?t('Anterior','Previous'):t('Siguiente','Next'));
+      edge.addEventListener('click',()=>show(n+step));
+      stage.append(edge);
+      return edge;
+    });
     const canReadDirect=reflow&&typeof opened.directPage==='function';
     let direct=canReadDirect;
     const mode=el('button','reader-button');
@@ -356,7 +387,11 @@
             if(candidate.spreadView){
               const {button,label,image}=candidate.spreadView;
               label.textContent=t('Doble página · Ampliar','Two-page spread · Enlarge');
-              button.addEventListener('click',()=>expandSpread(image));
+              button.addEventListener('click',event=>{
+                event.stopPropagation();
+                if(event.detail===0||event.target===label)expandSpread(image);
+                else pageTap(event);
+              });
             }
             stage.append(candidate);
           }
@@ -370,6 +405,9 @@
           geometry=layout;
           frame.hidden=false;
           resize();
+          const embedded=frame.localName==='iframe';
+          edgeButtons[0].hidden=!embedded||i===0;
+          edgeButtons[1].hidden=!embedded||i===opened.pages.length-1;
           mode.disabled=!!frame.spreadView;
           displayed=i;
           position(i);

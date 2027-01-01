@@ -67,3 +67,8 @@
 .library-page .spread-bar button{min-width:64px;touch-action:manipulation}
 .library-page .spread-viewport{flex:1;min-height:0;display:flex;overflow:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom)}
 .library-page .spread-viewport img{display:block;flex:none;margin:auto;max-width:none;max-height:none;object-fit:contain}
+
+.library-page #reading-frame.direct-page{cursor:pointer;touch-action:manipulation}
+.library-page .turn-edge{position:absolute;z-index:1;top:50%;transform:translateY(-50%);padding:0;width:36px;height:52px;border:0;border-radius:10px;background:#102025d9;color:white;font:32px/1 sans-serif;cursor:pointer;touch-action:manipulation}
+.library-page .turn-left{left:0}
+.library-page .turn-right{right:0}
